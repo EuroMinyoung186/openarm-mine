@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 RLWRLD. All rights reserved.
+
+# RoboDojo, compact (MODE=compact): the generalization (standard), long-horizon and precision suites, 28 of the 42
+# tasks. Episodes: RoboDojo's native counts (task/RoboDojo/config/_task.yml), 25 per generalization task.
+# generalization, standard (12)
+stack_bowls
+push_T
+pack_objects_into_box
+fold_clothes
+hang_mugs
+sweep_blocks
+pour_liquid_into_cup
+make_toast
+arrange_largest_number
+sort_nesting_dolls_by_size
+store_laptop_and_headphones
+stack_blocks
+# long-horizon (8)
+put_bottles_into_dustbin
+fill_pen_holder
+classify_objects
+play_tic_tac_toe
+fill_egg_holder
+organize_table
+make_kong
+play_stacking_toy
+# precision (8)
+fasten_screws
+plug_in_charger
+insert_tubes
+pour_balls_into_vase
+play_Xylophone
+deposit_coin
+insert_key
+build_tower

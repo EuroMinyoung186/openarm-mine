@@ -1,0 +1,60 @@
+# RoboDojo: each task's peak GPU memory with one environment, next to its policy server on the same GPU (nvidia-smi
+# memory.used, MiB; 46,068 MiB visible on a 48 GB GPU), the largest reading over seven checkpoints of one model size.
+# Source: docs/vwam/eval.md, "RoboDojo on a 48 GB GPU". eval_robodojo_task.sh starts a task at the largest
+# N <= NUM_ENVS with  peak + ENV_MIB_PER_ENV x (N - 1) <= ENV_MIB_LIMIT  (740 and 44,600 MiB by default; at least 1);
+# _random tasks run 1, a task not listed here NUM_ENVS. ENVS_TABLE= (empty) leaves every task at NUM_ENVS.
+# task                              peak_1env_MiB
+align_blocks                        41497
+arrange_largest_number              42181
+build_tower                         42469
+classify_objects                    42871
+classify_objects_by_language        42318
+cover_blocks                        41841
+deposit_coin                        41941
+fasten_screws                       42157
+fill_egg_holder                     42570
+fill_pen_holder                     41637
+fold_clothes                        42975
+general_pickup                      42835
+hang_mugs                           41854
+imitate_sorting_sequence            42566
+insert_key                          42007
+insert_tubes                        41891
+make_kong                           41650
+make_toast                          42046
+match_and_pick_from_conveyor        43583
+organize_table                      42273
+pack_objects_into_box               42287
+pick_from_conveyor_by_image         43893
+play_Xylophone                      41688
+play_stacking_toy                   42111
+play_tic_tac_toe                    41611
+plug_in_charger                     41951
+pour_balls_into_vase                42109
+pour_by_language                    43281
+pour_liquid_into_cup                42933
+press_by_number                     41702
+push_T                              41499
+put_bottles_into_dustbin            42115
+solve_equation                      42597
+sort_nesting_dolls_by_size          42290
+stack_blocks                        41559
+stack_blocks_by_language            41546
+stack_bowls                         41807
+store_laptop_and_headphones         42348
+store_tools_in_toolbox              42127
+swap_T                              41506
+swap_blocks                         41651
+sweep_blocks                        41899
+arrange_largest_number_random       44028
+fold_clothes_random                 44302
+hang_mugs_random                    43815
+make_toast_random                   42972
+pack_objects_into_box_random        43299
+pour_liquid_into_cup_random         44023
+push_T_random                       43053
+sort_nesting_dolls_by_size_random   43858
+stack_blocks_random                 43683
+stack_bowls_random                  42988
+store_laptop_and_headphones_random  43186
+sweep_blocks_random                 42926

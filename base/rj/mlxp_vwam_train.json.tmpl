@@ -1,0 +1,52 @@
+{
+ "apiVersion": "batch/v1",
+ "kind": "Job",
+ "metadata": {
+  "name": "__NAME__",
+  "namespace": "p-rlwrld",
+  "labels": {"mlxp/job-class": "normal", "project-short-name": "sub_synthetic"}
+ },
+ "spec": {
+  "completions": 1,
+  "parallelism": 1,
+  "backoffLimit": 6,
+  "template": {
+   "metadata": {
+    "annotations": {"mlx.navercorp.com/zone": "private-h200-rlwrld-0", "sidecar.istio.io/inject": "false"},
+    "labels": {"mlxp/job-class": "normal", "project-short-name": "sub_synthetic"}
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "train",
+      "image": "mlxp.kr.ncr.ntruss.com/taeyoung/groot:v1",
+      "command": ["/bin/bash", "-c"],
+      "args": ["mkdir -p /data/minyoung/vwam_logs; L=/data/minyoung/vwam_logs/__NAME__-$(date +%Y%m%d_%H%M%S)-$HOSTNAME; bash /data/rlwrld-unified-checkpoints/minyoung/vwam/__TREE__/rj/pod_vwam_train.sh > $L.out 2>&1; rc=$?; tail -60 $L.out; exit $rc"],
+      "env": [
+       {"name": "MODEL_OUTPUT_DIR", "value": "/data/rlwrld-unified-checkpoints/minyoung/vwam/rj_runs_mlxp"},
+       {"name": "RJ_VARIANT", "value": "__VARIANT__"},
+       {"name": "OA_INDEX_NAME", "value": "__INDEX__"},
+       {"name": "VWAM_TREE", "value": "__TREE__"},
+       {"name": "NPROC_PER_NODE", "value": "2"},
+       {"name": "GBS", "value": "32"},
+       {"name": "OA_TASK_BALANCE", "value": "__TB__"}
+      ],
+      "resources": {
+       "limits": {"cpu": "28", "memory": "440Gi", "nvidia.com/gpu": "2"},
+       "requests": {"cpu": "28", "memory": "440Gi", "nvidia.com/gpu": "2"}
+      },
+      "volumeMounts": [{"mountPath": "/data", "name": "ddn"}, {"mountPath": "/dev/shm", "name": "dshm"}]
+     }
+    ],
+    "imagePullSecrets": [{"name": "mlxp-registry"}],
+    "nodeSelector": {"mlx.navercorp.com/hardware-type": "gpu", "mlx.navercorp.com/zone": "private-h200-rlwrld-0"},
+    "restartPolicy": "Never",
+    "terminationGracePeriodSeconds": 120,
+    "volumes": [
+     {"name": "ddn", "persistentVolumeClaim": {"claimName": "ddn-rlwrld-shared"}},
+     {"name": "dshm", "emptyDir": {"medium": "Memory", "sizeLimit": "64Gi"}}
+    ]
+   }
+  }
+ }
+}

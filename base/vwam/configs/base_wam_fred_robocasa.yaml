@@ -1,0 +1,44 @@
+# Video-WAM Base WAM + FRED: RoboCasa GR00T-300, global batch 64 x 60K.
+#
+#   bash vwam/train.sh vwam/configs/base_wam_fred_robocasa.yaml
+#
+# The Base WAM (MoT) of base_wam_robocasa.yaml, FRED's augmentation included, with FRED's two model components added and nothing
+# else changed, one view per clip as in FRED: one clean history latent; self-distillation of the future tokens of all
+# 36 backbone layers (student = the live net at sigma 1, teacher = net_ema at sigma 0.25 with the same noise, drawn
+# apart from the flow-matching noise as in FRED; 4096-prototype heads, per-token cross-entropy, weight 0.1).
+# Column by column: docs/vwam/recipes.md. Eval: docs/vwam/eval.md.
+#
+# Every key fills its environment variable unless the caller already exported it. The recipe block spells out the
+# arm's own values; a different value makes it another run, which then needs its own run.name.
+
+recipe:
+  arm: base_wam_fred
+  init: scratch
+  dropout: 0.0
+  action_schedule: shared
+  capture_sigma: none
+  capture_grad: 0
+  detach_kv: 0
+  history: 1                   # 13-frame clip: latents {-8}, {-6..0}, 2 future
+  # loss_over: noisy | all. Not set: with history each loss is a mean over its noisy frames (noisy), so the clean
+  # history latent does not shrink the video loss; 'all' is the upstream mean over every frame (needs run.name).
+  fred_sd: 1
+  fred_sd_layers: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]
+  fred_sd_gamma: 0.1
+  image_aug: moderate_allview   # as in the Base WAM (MoT)
+  hue_on_gpu: 1                # as in the Base WAM (MoT)
+
+run:
+  name:                        # empty: vwam_robocasa_base_wam_fred_scratch_b64_60k
+  gbs: 64
+  nproc_per_node: 4            # H200 x4: 16 clips per rank; H100 x8: nproc_per_node 8, 8 per rank
+  grad_accum: 1                # history + SD fits without accumulation at this batch
+  max_iter: 60000
+  save_iter: 10000
+  wandb: auto
+
+paths:                         # empty: the environment variable, else the default
+  dataset:                     # ROBOCASA_GR00T_ROOT: robocasa_mg_gr00t_300; required
+  base_checkpoint:             # BASE_CHECKPOINT_PATH, default examples/checkpoints/Cosmos3-Nano
+  wan_vae:                     # WAN_VAE_PATH, default examples/checkpoints/wan22_vae/Wan2.2_VAE.pth
+  output_root:                 # OUTPUT_ROOT, default outputs/train

@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 RLWRLD. All rights reserved.
+
+# Video-WAM Base WAM (MoT) on RoboTwin 2.0: 50 bimanual tasks, global batch 64 x 60K.
+#
+#   bash vwam/train.sh vwam/configs/base_wam_robotwin.yaml
+#
+# The RoboDojo recipe of base_wam_robodojo.yaml on RoboTwin's data, with every model, optimizer and augmentation
+# setting unchanged: the Base WAM (MoT) of base_wam_robocasa.yaml (ActionDiT from scratch, shared waver sigma) with the
+# conditioning frame's joint state as one clean action row, InternW0-Delta's colour jitter, LR f_max 1.0, a checkpoint
+# every 15K. What RoboTwin changes: 48 absolute joint actions (14-D, 15 Hz, 3.2 s) against every 6th frame (a 9-frame
+# clip, 3 latents, as on RoboDojo), the three 320x240 views on the same 320x256 t320 canvas.
+# Column by column, with the code that sets each value: docs/vwam/recipes.md.
+#
+# Every key fills its environment variable unless the caller already exported it. The recipe block spells out the
+# arm's own values; a different value makes it another run, which then needs its own run.name.
+
+recipe:
+  benchmark: robotwin          # examples/launch_vwam_robotwin.sh; paths.dataset is ROBOTWIN_ROOT
+  arm: base_wam
+  init: scratch                # the ActionDiT starts from random weights
+  dropout: 0.0
+  action_schedule: shared      # action sigma = video sigma
+  capture_sigma: none          # the expert reads the K/V of the video-training forward
+  capture_grad: 0              # 1: with capture_sigma 1.0, the action loss reaches the backbone through that forward
+  detach_kv: 0                 # the action loss reaches the backbone
+  history: 0                   # 9-frame clip: 1 conditioning + 2 future latents (FRED's history: RoboCasa only)
+  fred_sd: 0                   # FRED's self-distillation: RoboCasa only
+  image_aug: color_jitter      # InternW0-Delta's colour jitter; moderate_allview: FRED's augmentation instead
+  hue_on_gpu: 1                # with moderate_allview: its hue step runs on the GPU (0: in the loader workers)
+  jitter_on_gpu: 1             # with color_jitter: the jitter runs on the GPU, per canvas tile (0: in the loader workers)
+  state_prefix: 1              # the conditioning frame's 14-D joint state as one clean action row
+
+run:
+  name:                        # empty: vwam_robotwin_base_wam_scratch_b64_60k
+  gbs: 64
+  nproc_per_node: 4            # H200 x4: 16 clips per rank; H100 x8: nproc_per_node 8, 8 per rank
+  grad_accum: 1
+  max_iter: 60000
+  save_iter: 15000
+  wandb: auto                  # online with WANDB_API_KEY or a ~/.netrc login, otherwise disabled
+
+paths:                         # empty: the environment variable, else the default
+  dataset:                     # ROBOTWIN_ROOT: RoboTwin_lerobot_v30 (meta/, data/, videos/); required
+  base_checkpoint:             # BASE_CHECKPOINT_PATH, default examples/checkpoints/Cosmos3-Nano
+  wan_vae:                     # WAN_VAE_PATH, default examples/checkpoints/wan22_vae/Wan2.2_VAE.pth
+  output_root:                 # OUTPUT_ROOT, default outputs/train

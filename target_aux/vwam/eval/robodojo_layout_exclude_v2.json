@@ -1,0 +1,5 @@
+{
+  "_comment": "The exclude list of layout-repair protocol v2 (2026-11-21), kept for evaluations whose layout_clean.marker says protocol=v2: pass it with --exclude-file to scan or re-check such an evaluation. New evaluations use robodojo_layout_exclude.json (v2.1).",
+  "_protocol": "v2",
+  "fill_egg_holder": [9, 39, 49]
+}

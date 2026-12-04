@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 RLWRLD. All rights reserved.
+
+# action_expert_openarm_rj_4gpu_b64 -- the Video-WAM Base WAM (MoT) on OpenArm (28-D) with the ActionNet-camera render stream
+# (2026-11-22). The an24 rj TOML (= the RoboDojo plate: model block, optimizer, 64 x 60K, temporal layout "latent2":
+# 32 actions at 20 Hz against every 4th frame = 9 frames) with the OpenArm experiment: 28-D joints, the conditioning
+# frame's state as a clean prefix row, rgb = camera_ego_left 256x192 and the render letterboxed onto it ("256" tier).
+# Launch: bash rj/train_openarm.sh  (OA_INDEX, RJ_VARIANT: see the experiment file; 2026-11-22)
+
+[job]
+task         = "vfm"
+experiment   = "action_expert_openarm_rj_nano"
+project      = "cosmos3_action_expert"
+group        = "action_expert"
+name         = "action_expert_openarm_rj_4gpu_b64"
+wandb_mode   = "disabled"
+
+[model]
+precision = "bfloat16"
+max_num_tokens_after_packing = 74000
+
+[model.parallelism]
+data_parallel_shard_degree     = -1
+data_parallel_replicate_degree = 1
+
+[model.activation_checkpointing]
+mode           = "selective"
+save_ops_regex = ["fmha"]
+
+[model.compile]
+enabled         = true
+compile_dynamic = true
+
+[model.tokenizer]
+vae_path = "${oc.env:WAN_VAE_PATH}"
+
+[optimizer]
+lr = 5.0e-05
+
+[scheduler]
+cycle_lengths = [60000]
+warm_up_steps = [500]
+f_max = [1.0]
+
+[trainer]
+max_iter        = 60000
+logging_iter    = 50
+grad_accum_iter = 1
+
+[checkpoint]
+load_path = "${oc.env:BASE_CHECKPOINT_PATH}"
+save_iter = 5000
