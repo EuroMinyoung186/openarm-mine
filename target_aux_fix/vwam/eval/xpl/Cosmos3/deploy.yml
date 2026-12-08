@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 RLWRLD. All rights reserved.
+
+# XPolicyLab deployment config of the Cosmos3 adapter (model.py: an HTTP client of the Video-WAM policy server that
+# vwam/eval/eval_robodojo_task.sh and eval_robotwin_task.sh start per task). setup_policy_server.py fills the null keys
+# from its --overrides; ckpt_name only names the result directory (the server has already loaded the checkpoint).
+policy_name: Cosmos3
+protocol: ws
+host: localhost
+port: null
+bench_name: null
+task_name: null
+ckpt_name: null
+env_cfg_type: null
+seed: null
+action_type: joint
+gpu_id: null
+eval_batch: false               # one env per server; eval_robodojo_task.sh with NUM_ENVS > 1 sets true in its
+                                # workspace's copy of this file (model.py serves both)
+request_timeout_s: 600.0        # one update_obs / get_action call of the benchmark's client
+max_connect_seconds: 3600.0
+ws_ping_timeout_s: 600.0        # the simulator's first reset can take minutes
