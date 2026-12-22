@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 RLWRLD. All rights reserved.
+
+# RoboDojo, full (MODE=full): the 42 tasks of the five dimensions, and the 12 _random siblings that RoboDojo's
+# summarizer merges into generalization. Episodes: RoboDojo's native counts (task/RoboDojo/config/_task.yml).
+# generalization, standard (12)
+stack_bowls
+push_T
+pack_objects_into_box
+fold_clothes
+hang_mugs
+sweep_blocks
+pour_liquid_into_cup
+make_toast
+arrange_largest_number
+sort_nesting_dolls_by_size
+store_laptop_and_headphones
+stack_blocks
+# generalization, _random (12)
+stack_bowls_random
+push_T_random
+pack_objects_into_box_random
+fold_clothes_random
+hang_mugs_random
+sweep_blocks_random
+pour_liquid_into_cup_random
+make_toast_random
+arrange_largest_number_random
+sort_nesting_dolls_by_size_random
+store_laptop_and_headphones_random
+stack_blocks_random
+# precision (8)
+fasten_screws
+plug_in_charger
+insert_tubes
+pour_balls_into_vase
+play_Xylophone
+deposit_coin
+insert_key
+build_tower
+# long-horizon (8)
+put_bottles_into_dustbin
+fill_pen_holder
+classify_objects
+play_tic_tac_toe
+fill_egg_holder
+organize_table
+make_kong
+play_stacking_toy
+# memory (6)
+cover_blocks
+match_and_pick_from_conveyor
+swap_blocks
+swap_T
+press_by_number
+imitate_sorting_sequence
+# open (8)
+align_blocks
+general_pickup
+stack_blocks_by_language
+solve_equation
+classify_objects_by_language
+pick_from_conveyor_by_image
+store_tools_in_toolbox
+pour_by_language

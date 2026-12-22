@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 RLWRLD. All rights reserved.
+
+# action_expert_an24_rj_4gpu_b64 -- the Video-WAM Base WAM (MoT) on an24 with flux3a's robot render stream
+# (2026-11-20). The RoboDojo TOML (action_expert_robodojo_h32_latent2_sharedsched_4gpu_b64_60k) with the an24
+# experiment: same model block, optimizer, plate (64 x 60K) and temporal layout "latent2" (32 actions at 20 Hz
+# against every 4th frame = 9 frames = 1 conditioning + 2 future latents), the conditioning frame's 29-D state as a
+# clean prefix row. rgb and render are two vision items of 512x320 (the "an320" tier: 16x10 tokens per latent frame
+# each) on one temporal grid. Variant: RJ_VARIANT (ours | both | rgbgt | norender), see the experiment file.
+# Launch: bash rj/train_an24.sh
+
+[job]
+task         = "vfm"
+experiment   = "action_expert_an24_rj_nano"
+project      = "cosmos3_action_expert"
+group        = "action_expert"
+name         = "action_expert_an24_rj_4gpu_b64"
+wandb_mode   = "disabled"
+
+[model]
+precision = "bfloat16"
+max_num_tokens_after_packing = 74000
+
+[model.parallelism]
+data_parallel_shard_degree     = -1
+data_parallel_replicate_degree = 1
+
+[model.activation_checkpointing]
+mode           = "selective"
+save_ops_regex = ["fmha"]
+
+[model.compile]
+enabled         = true
+compile_dynamic = true
+
+[model.tokenizer]
+vae_path = "${oc.env:WAN_VAE_PATH}"
+
+[optimizer]
+lr = 5.0e-05
+
+[scheduler]
+cycle_lengths = [60000]
+warm_up_steps = [500]
+f_max = [1.0]
+
+[trainer]
+max_iter        = 60000
+logging_iter    = 50
+grad_accum_iter = 1
+
+[checkpoint]
+load_path = "${oc.env:BASE_CHECKPOINT_PATH}"
+save_iter = 5000

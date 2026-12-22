@@ -1,6 +1,6 @@
 # openarm-mine
 
-RLDX-2 (release 2026-11, Cosmos3-Nano backbone) OpenArm policy code, two trees, for running rollouts outside the
+RLDX-2 (release 2026-11, Cosmos3-Nano backbone) OpenArm policy code, one folder per tree, for running rollouts outside the
 training cluster. Each folder is a self-contained snapshot of the RLDX-2-VWAM working tree it was trained with.
 
 | folder | source tree (cluster) | runs it serves |
@@ -8,6 +8,7 @@ training cluster. Each folder is a self-contained snapshot of the RLDX-2-VWAM wo
 | `base/` | `vwam/vwam_rj2`, branch render-joint-rel2611 | rgb only (`norender`), rgb + robot render (`oursie`), current rgb + render (`rgbcurie`) |
 | `target_aux/` | `vwam/vwam_rj3`, branch reasoner-target-rel2611 | the same variants plus the target-aux head (`tgtcorners`, `tgtcentre`, `tgtmask` runs) and the reasoner runs |
 | `target_aux_fix/` | `vwam/vwam_rj7`, commit 4c1bd25 | target-aux runs trained after the head-init fix: every `*_tgt*fix_*` run (head on the render tokens) and the rgb-only target runs `norender_tgtrgb*` (head on the rgb tokens). Use this folder for all v5sq20 target runs |
+| `real_retrain/` | `vwam/vwam_rj18` 96b94a8, branch rj18_rgblora | the 12-15 ~ 12-20 real-rollout retrain runs (HF `Eurong2/rldx2-openarm-real-retrain`, `Eurong2/rldx2-openarm-real-retrain-<MMDD>`), DiT and LoRA, and the rgb-only LoRA run `rgbonly_lora_rgbdrop_1k`, which loads only from this folder |
 
 `target_aux/` differs from `base/` by an extra head on the render tokens (`cosmos_framework/model/generator/rj_target_aux.py`,
 built in `action_expert/network.py` only when `OA_TARGET_AUX=1`) that predicts where the target object is in the render
@@ -83,3 +84,25 @@ OA_TARGET_AUX=1 OA_TARGET_MODE=corners .venv/bin/python rj/policy_server_openarm
 ```
 
 The client used on the cluster is `sim2real-dpp/dataset/sim2lerobot/collect/closed_loop_rldx2.py`.
+
+
+## real_retrain/ (real-rollout retrain runs, 12-15 ~ 12-20)
+
+Snapshot of `vwam/vwam_rj18` at 96b94a8. The other folders are unchanged. This tree contains everything in the rj17 tree
+that the 12-15 ~ 12-19 retrain runs were trained with, so those runs serve from here without any change. It adds:
+
+- LoRA preset `rj_gen_attn_dit_rgb` (`cosmos_framework/model/generator/action_expert/rj_lora.py`) and the token mask
+  (`cosmos_framework/model/generator/mot/rj_lora_mask.py`): the gen-tower LoRA delta is applied on the rgb tokens only, and
+  the render tokens keep the sim weights. `rgb_render/rgbonly_lora_rgbdrop_1k` needs it. The preset is read from the
+  checkpoint's `config.yaml`, so no extra flag is needed.
+- Training-only changes: an FSDP hang fix for ranks without noisy vision tokens, and the own-success index scripts
+  (`rj/mk_succ_index.py`, `rj/train_succ_bs.sbatch`). They do not change serving.
+
+Checkpoints: https://huggingface.co/Eurong2/rldx2-openarm-real-retrain and https://huggingface.co/Eurong2/rldx2-openarm-real-retrain-1220
+(one repository per day).
+
+```
+cd real_retrain && uv sync
+hf download Eurong2/rldx2-openarm-real-retrain-1220 --include "rgb_render/rgbonly_lora_rgbdrop_1k/*" "openarm_index/*" --local-dir ckpt
+.venv/bin/python rj/policy_server_openarm.py ckpt/rgb_render/rgbonly_lora_rgbdrop_1k 1000 <port>
+```
