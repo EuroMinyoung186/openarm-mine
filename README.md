@@ -9,6 +9,7 @@ training cluster. Each folder is a self-contained snapshot of the RLDX-2-VWAM wo
 | `target_aux/` | `vwam/vwam_rj3`, branch reasoner-target-rel2611 | the same variants plus the target-aux head (`tgtcorners`, `tgtcentre`, `tgtmask` runs) and the reasoner runs |
 | `target_aux_fix/` | `vwam/vwam_rj7`, commit 4c1bd25 | target-aux runs trained after the head-init fix: every `*_tgt*fix_*` run (head on the render tokens) and the rgb-only target runs `norender_tgtrgb*` (head on the rgb tokens). Use this folder for all v5sq20 target runs |
 | `real_retrain/` | `vwam/vwam_rj18` 96b94a8, branch rj18_rgblora | the 12-15 ~ 12-20 real-rollout retrain runs (HF `Eurong2/rldx2-openarm-real-retrain`, `Eurong2/rldx2-openarm-real-retrain-<MMDD>`), DiT and LoRA, and the rgb-only LoRA run `rgbonly_lora_rgbdrop_1k`, which loads only from this folder |
+| `cosmos_policy/` | `cosmos-predict2.5` (NVIDIA `102f032`) + OpenArm files | **a different model**: Cosmos Policy on Predict2.5-2B, `Eurong2/cosmos-policy-openarm-simonly`. Own environment, own server, see [`cosmos_policy/OPENARM.md`](cosmos_policy/OPENARM.md) |
 
 `target_aux/` differs from `base/` by an extra head on the render tokens (`cosmos_framework/model/generator/rj_target_aux.py`,
 built in `action_expert/network.py` only when `OA_TARGET_AUX=1`) that predicts where the target object is in the render
@@ -106,3 +107,14 @@ cd real_retrain && uv sync
 hf download Eurong2/rldx2-openarm-real-retrain-1220 --include "rgb_render/rgbonly_lora_rgbdrop_1k/*" "openarm_index/*" --local-dir ckpt
 .venv/bin/python rj/policy_server_openarm.py ckpt/rgb_render/rgbonly_lora_rgbdrop_1k 1000 <port>
 ```
+
+
+## cosmos_policy/ (Cosmos Policy, Predict2.5-2B)
+
+Not an RLDX-2 tree: a snapshot of NVIDIA's `cosmos-predict2.5` with the OpenArm dataset, training script and policy server.
+The server speaks the same `/act` protocol as `rj/policy_server_openarm.py`, so the same client can call it.
+
+- Checkpoint: https://huggingface.co/Eurong2/cosmos-policy-openarm-simonly (`serve/`), 40k steps, simulation only.
+- This checkpoint's action reads the rgb **and** the render. The code also has the rgb block of the RLDX-2 `oursie` runs
+  (`CP_BLOCK_RGB=1`); a run trained with it was submitted on 2026-12-27 and is not released yet.
+- Setup, start command, captions and what was checked: [`cosmos_policy/OPENARM.md`](cosmos_policy/OPENARM.md).
