@@ -156,12 +156,17 @@ def attention(
         # Torch 2.6 and later allows priorities for backends, but for older versions
         # we can only run with a specific backend. As long as we pick ones we're certain
         # will work on that device, it should be fine.
-        try:
-            sdpa_kernel(backends=SDPA_BACKENDS, set_priority_order=True)
-            sdpa_kernel_ = partial(sdpa_kernel, set_priority_order=True)
-        except TypeError:
+        if torch.compiler.is_compiling():
+            # OpenArm 2026-12-28: torch 2.7 cannot trace set_priority_order (AssertionError inside dynamo). The order is only a
+            # preference between fused kernels that compute the same thing, so leave it out while compiling.
             sdpa_kernel_ = sdpa_kernel
-            SDPA_BACKENDS = [BEST_SDPA_BACKEND]
+        else:
+            try:
+                sdpa_kernel(backends=SDPA_BACKENDS, set_priority_order=True)
+                sdpa_kernel_ = partial(sdpa_kernel, set_priority_order=True)
+            except TypeError:
+                sdpa_kernel_ = sdpa_kernel
+                SDPA_BACKENDS = [BEST_SDPA_BACKEND]
 
         q = q.transpose(1, 2)
         k = k.transpose(1, 2)

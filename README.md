@@ -67,6 +67,31 @@ Base weights the run config points to: Cosmos3-Nano and the Wan2.2 VAE (`example
 A downloaded run folder's `config.yaml` holds cluster paths (`/rlwrld-unified-checkpoints/...`, `OA_INDEX`); point
 them at local copies. The episode index files are in the Hugging Face repo under `openarm_index/`.
 
+### Simulation-only and GR1 runs (2026-12-13 ~ 12-28)
+
+All of them serve from `base/` at iteration 60000 with rgb + robot render. None uses real robot actions.
+
+| run (`slurm/...`) | Hugging Face | training data | index file | caption |
+|---|---|---|---|---|
+| `oa_v5sq20_oursie_rel_b32_60k` | `Eurong2/rldx2-openarm-simonly` | simulation | `oa_v5sq20.json` | the task sentence |
+| `oa_v5sq20sf_oursie_rel_b32_60k` | `Eurong2/rldx2-openarm-simonly` | simulation + simulated failures | `oa_v5sq20sf.json` | `Outcome: success. ` + the task sentence |
+| `oa_v5sq20gr1_oursie_rel_b32_60k` | `Eurong2/rldx2-openarm-gr1mix-1227` | simulation + GR1 demonstrations converted to OpenArm | `oa_v5sq20gr1.json` | the task sentence |
+| `oa_v5sq20gr1rv_oursie_rel_b32_60k` | `Eurong2/rldx2-openarm-gr1mix-1227` | the same + real teleoperation, video prediction only | `oa_v5sq20gr1rv.json` | the task sentence |
+
+Every run needs **its own index file**: it holds the joint normalization. Example:
+
+```
+hf download Eurong2/rldx2-openarm-gr1mix-1227 --include "slurm/oa_v5sq20gr1_oursie_rel_b32_60k/config.yaml" \
+    "slurm/oa_v5sq20gr1_oursie_rel_b32_60k/checkpoints/iter_000060000/*" "openarm_index/oa_v5sq20gr1*" --local-dir ckpt
+
+# point the three cluster paths of config.yaml at local copies: index, Cosmos3-Nano, Wan2.2 VAE
+C=ckpt/slurm/oa_v5sq20gr1_oursie_rel_b32_60k/config.yaml
+sed -i "s#/rlwrld-unified-checkpoints/minyoung/vwam/openarm_index#$PWD/ckpt/openarm_index#" $C
+sed -i "s#/rlwrld-unified-checkpoints/minyoung/vwam/vwam_rj2/examples/checkpoints#<folder with Cosmos3-Nano and wan22_vae>#" $C
+
+cd base && .venv/bin/python rj/policy_server_openarm.py ../ckpt/slurm/oa_v5sq20gr1_oursie_rel_b32_60k 60000 <port>
+```
+
 ## Rollout server
 
 ```
@@ -114,7 +139,7 @@ hf download Eurong2/rldx2-openarm-real-retrain-1220 --include "rgb_render/rgbonl
 Not an RLDX-2 tree: a snapshot of NVIDIA's `cosmos-predict2.5` with the OpenArm dataset, training script and policy server.
 The server speaks the same `/act` protocol as `rj/policy_server_openarm.py`, so the same client can call it.
 
-- Checkpoint: https://huggingface.co/Eurong2/cosmos-policy-openarm-simonly (`serve/`), 40k steps, simulation only.
-- This checkpoint's action reads the rgb **and** the render. The code also has the rgb block of the RLDX-2 `oursie` runs
-  (`CP_BLOCK_RGB=1`); a run trained with it was submitted on 2026-12-27 and is not released yet.
+- Checkpoints: https://huggingface.co/Eurong2/cosmos-policy-openarm-simonly, simulation only: `serve_render_only_5k/` (the action
+  reads the render only), `serve_rgb_and_render_5k/` and `serve/` (40k), where the action reads the rgb and the render.
+- **2026-12-28: pull again.** The first version of the server failed on every request (`torch.compile`). Fixed and run on a GPU.
 - Setup, start command, captions and what was checked: [`cosmos_policy/OPENARM.md`](cosmos_policy/OPENARM.md).

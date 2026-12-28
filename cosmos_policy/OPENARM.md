@@ -4,10 +4,20 @@ Snapshot of NVIDIA `cosmos-predict2.5` (commit `102f032`, Apache-2.0) plus the O
 out. This is a different model and a different environment from the RLDX-2 folders of this repository.
 
 - Input: rgb + robot render + 28-D joint state + instruction. Output: 32 joint commands at 20 Hz (1.6 s).
-- Trained on 7,412 simulated pick-and-place episodes (343 of them held out), 40k steps, batch 100. No real robot data.
-- **In the released 40k checkpoint the action reads the rgb directly**, unlike the RLDX-2 `oursie` runs. A second run with the
-  rgb block of those runs was submitted on 2026-12-27 and has no checkpoint yet. See "The rgb block".
-- **Never run on the robot, and never run on a GPU through this server yet.** See "What was checked".
+- Trained on 7,412 simulated pick-and-place episodes (343 of them held out), batch 100. No real robot data.
+- Three models are released, see the table. **Render only** means that the action cannot read the rgb, as in the RLDX-2 `oursie`
+  runs. See "The rgb block".
+- The server was run on a GPU on 2026-12-28. **Never run on the robot yet.** See "What was checked".
+
+| folder on Hugging Face | the action reads | steps |
+|---|---|---|
+| `serve_render_only_5k/` | render only | 5k of 40k (the run is still training) |
+| `serve_rgb_and_render_5k/` | rgb + render | 5k of 40k, to compare with the row above |
+| `serve/` | rgb + render | 40k (final) |
+
+**Update 2026-12-28: pull this folder again.** With the version of 2026-12-27 every request failed with an `AssertionError` as soon as
+`torch.compile` was on (the default). The fix is in `cosmos_predict2/_src/predict2/networks/attention.py`. With the old version,
+`--no-compile` avoids the error.
 
 ## Files added for OpenArm
 
@@ -32,7 +42,7 @@ NVIDIA driver 570.124.06 or newer, Linux x86-64.
 cd cosmos_policy
 uv python install && uv sync --extra=cu128
 uv pip install h5py
-hf download Eurong2/cosmos-policy-openarm-simonly --include "serve/*" --local-dir ckpt
+hf download Eurong2/cosmos-policy-openarm-simonly --include "serve*/*" --local-dir ckpt    # all three models, 12.8 GB
 hf download nvidia/Cosmos-Predict2.5-2B tokenizer.pth --local-dir ckpt/base      # may ask you to accept NVIDIA's terms
 ```
 
@@ -42,9 +52,11 @@ hf download nvidia/Cosmos-Predict2.5-2B tokenizer.pth --local-dir ckpt/base     
 
 ```
 PYTHONPATH=$PWD .venv/bin/python -m cosmos_predict2._src.predict2.cosmos_policy.scripts.openarm_server \
-    --ckpt ckpt/serve/model.pt --stats ckpt/serve/stats.json --text ckpt/serve/text_table_v5sq20.pt \
-    --vae ckpt/base/tokenizer.pth --port 8100
+    --ckpt ckpt/serve_render_only_5k/model.pt --stats ckpt/serve_render_only_5k/stats.json \
+    --text ckpt/serve/text_table_v5sq20.pt --vae ckpt/base/tokenizer.pth --port 8100
 ```
+
+For another model, change the folder in **both** `--ckpt` and `--stats`. The instruction table is in `serve/` for all three.
 
 ```
 POST /act {"items": [{"rgb": <b64 png>, "render": <b64 png>, "state": [28 floats], "caption": str, "pred_video": false}]}
@@ -58,15 +70,16 @@ POST /act {"items": [{"rgb": <b64 png>, "render": <b64 png>, "state": [28 floats
   - `Move the bottle to the container`
   - `Move the snack box to the container`
   - `Move the tennis ball to the container`
-- **Options:** `--steps` (5), `--shift` (5), `--seed` (1), `--no-compile`. The first request is slow because of
-  `torch.compile`.
+- **Options:** `--steps` (5), `--shift` (5), `--seed` (1), `--no-compile`. The first request takes 15-20 s because of
+  `torch.compile`, so send one before the robot moves. On an A100, `--no-compile` is equally fast (0.6 s per request) and has no slow
+  first request.
 
 ## The rgb block
 
 | run | action side reads | status |
 |---|---|---|
-| `oa_v5sq20_sim_r1cap_b100_40k` | rgb + render | released, `block_action_rgb: false` |
-| `oa_v5sq20_sim_r1cap_rgbblock_b100_40k` | render only | training submitted 2026-12-27, not released |
+| `oa_v5sq20_sim_r1cap_b100_40k` | rgb + render | 5k and 40k released, `block_action_rgb: false` |
+| `oa_v5sq20_sim_r1cap_rgbblock_b100_40k` | render only | 5k released, still training (2026-12-28), `block_action_rgb: true` |
 
 With `CP_BLOCK_RGB=1`, the self-attention of every DiT block hides the current and future rgb from the action, the joint states
 and the value. The render still reads the rgb. The render shows only the robot, so the object position reaches the action as
@@ -83,10 +96,25 @@ You do not set anything when serving. The weights load either way, so the server
 python openarm_example/check_server.py http://127.0.0.1:8100
 ```
 
-It prints the difference to the stored output and to the recorded actions. The stored output is from a CPU run in fp32, so small
-differences on a GPU are normal. Run it before connecting the robot.
+It prints the difference to the stored output and to the recorded actions. The stored output is from a CPU run in fp32 of the 40k
+model (`serve/`), so compare it only with that model; small differences on a GPU are normal. Run it before connecting the robot.
 
 ## What was checked
+
+2026-12-28, on a **GPU** (A100 80 GB PCIe, bf16, torch 2.7.0+cu128), from a clone of this repository with the fix and the files downloaded
+from Hugging Face. 60 held-out simulated scenes (20 per object), one request at a time. Mean absolute error of the 32 predicted joint
+commands over the 13 joints that move in the training data, against the recorded actions:
+
+| model | bottle | snack box | tennis ball | mean | action change, other rgb | action change, other render |
+|---|---|---|---|---|---|---|
+| render only, 5k | 0.189 | 0.211 | 0.133 | 0.177 rad | 0.057 rad | 0.087 rad |
+| rgb + render, 5k | 0.176 | 0.175 | 0.136 | 0.162 rad | 0.072 rad | 0.077 rad |
+| rgb + render, 40k | 0.100 | 0.120 | 0.059 | 0.093 rad | 0.096 rad | 0.112 rad |
+| holding still | | | | 0.304 rad | | |
+
+- 0.59-0.65 s per request, 8.5 GB of GPU memory, about 1 minute to load.
+- `torch.compile` on and off give the same actions (mean difference 0.0005 rad).
+- This is an open-loop check on simulated images. It says that the server and the weights work, not how often the robot succeeds.
 
 2026-12-27, on **CPU in fp32**, with the GPU-only kernels replaced by the same formulas in plain PyTorch. Three held-out simulated
 requests, one per caption, released 40k checkpoint.
@@ -107,5 +135,4 @@ that the server works. They are not an evaluation of the policy.
 - The rgb block: equal to attention with an explicit mask. In a blocked layer, a different rgb changes the action side by
   exactly 0. The check also passes on all 28 layers of the real model.
 
-**Not checked:** a GPU run of this server (speed, bf16, `torch.compile`, flash-attn), a fresh `uv sync`, any closed-loop rollout,
-the robot.
+**Not checked:** a fresh `uv sync` (the GPU run used the environment of the training cluster), any closed-loop rollout, the robot.
