@@ -10,6 +10,7 @@ training cluster. Each folder is a self-contained snapshot of the RLDX-2-VWAM wo
 | `target_aux_fix/` | `vwam/vwam_rj7`, commit 4c1bd25 | target-aux runs trained after the head-init fix: every `*_tgt*fix_*` run (head on the render tokens) and the rgb-only target runs `norender_tgtrgb*` (head on the rgb tokens). Use this folder for all v5sq20 target runs |
 | `real_retrain/` | `vwam/vwam_rj18` 96b94a8, branch rj18_rgblora | the 12-15 ~ 12-20 real-rollout retrain runs (HF `Eurong2/rldx2-openarm-real-retrain`, `Eurong2/rldx2-openarm-real-retrain-<MMDD>`), DiT and LoRA, and the rgb-only LoRA run `rgbonly_lora_rgbdrop_1k`, which loads only from this folder |
 | `cosmos_policy/` | `cosmos-predict2.5` (NVIDIA `102f032`) + OpenArm files | **a different model**: Cosmos Policy on Predict2.5-2B, `Eurong2/cosmos-policy-openarm-simonly`. Own environment, own server, see [`cosmos_policy/OPENARM.md`](cosmos_policy/OPENARM.md) |
+| `cosmos3_policy/` | `vwam/vwam_c3po` 5b6b8d9, branch c3po | **a different model**: Cosmos 3 policy (Edge), `Eurong2/cosmos3-policy-edge-openarm-rgb-only` and `Eurong2/cosmos3-policy-edge-openarm-rgb-render`. Own environment, own server, see [`cosmos3_policy/OPENARM.md`](cosmos3_policy/OPENARM.md) |
 
 `target_aux/` differs from `base/` by an extra head on the render tokens (`cosmos_framework/model/generator/rj_target_aux.py`,
 built in `action_expert/network.py` only when `OA_TARGET_AUX=1`) that predicts where the target object is in the render
@@ -143,3 +144,14 @@ The server speaks the same `/act` protocol as `rj/policy_server_openarm.py`, so 
   reads the render only), `serve_rgb_and_render_5k/` and `serve/` (40k), where the action reads the rgb and the render.
 - **2026-12-28: pull again.** The first version of the server failed on every request (`torch.compile`). Fixed and run on a GPU.
 - Setup, start command, captions and what was checked: [`cosmos_policy/OPENARM.md`](cosmos_policy/OPENARM.md).
+
+
+## cosmos3_policy/ (Cosmos 3 policy, Edge)
+
+Not an RLDX-2 tree and not `cosmos_policy/`: the Cosmos 3 policy, where the action tokens sit inside the generator tower.
+The server speaks the same `/act` protocol, so the same client can call it. Simulation-only training, 60,000 steps.
+
+- Checkpoints: https://huggingface.co/Eurong2/cosmos3-policy-edge-openarm-rgb-only (the action reads the rgb) and
+  https://huggingface.co/Eurong2/cosmos3-policy-edge-openarm-rgb-render (the action reads the rgb and the render).
+- Checked with simulated requests on a GPU. Not run on the robot yet.
+- Setup, start command, captions and what was checked: [`cosmos3_policy/OPENARM.md`](cosmos3_policy/OPENARM.md).

@@ -1,0 +1,5 @@
+{
+  "_comment": "RoboDojo layouts left out of every model's evaluation (vwam/eval/robodojo_layout_repair.py, docs/vwam/eval.md 'Layout repair'): layouts that RoboDojo's stability check after a reset rejects in practically every run, so no evaluation can hold them. A task's fixed layout list is the first n ids that are not listed here. fill_egg_holder 9 / 39 / 49: rejected in 48, 48 and 50 of 50 finished compact evaluations (2026-11-21). fill_egg_holder 10 (protocol v2.1, 2026-11-22): rejected in the first run and again in all 5 repair rounds in 8 of the 11 evaluations finished under v2. Add a layout only with such a count; changing this file changes which scenes are evaluated, so give the list a new _protocol name when you do (an evaluation marked under another name is refused) and keep the previous list as its own file (robodojo_layout_exclude_v2.json).",
+  "_protocol": "v2.1",
+  "fill_egg_holder": [9, 10, 39, 49]
+}

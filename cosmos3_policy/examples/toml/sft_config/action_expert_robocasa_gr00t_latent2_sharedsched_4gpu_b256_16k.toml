@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 RLWRLD. All rights reserved.
+
+# action_expert_robocasa_gr00t_latent2_sharedsched_4gpu_b256_16k — shared-noise-
+# schedule ablation of the one-way action-expert (option B) RoboCasa GR00T-300 run:
+# identical to that run's TOML (action_expert_robocasa_gr00t_latent2_4gpu_b256_16k)
+# in every scalar, except action tokens are noised with the sigma the vision RF sampled instead of
+# drawing their own from rectified_flow_action (launcher injects
+# model.config.rectified_flow_training_config.independent_action_schedule=False —
+# [model] TOML forbids it). Training then only sees diagonal (t_video, t_action)
+# combinations — train/inference-consistent with co_denoise stepping — vs the
+# default's off-diagonal coverage (fastwam-style, shift_action=5, which becomes
+# inert under this flag). Single-axis A/B on the action noise schedule.
+#
+# TEMPORAL LAYOUT — "latent2"/stride2: chunk 16 + ratio 2 => 9-frame clip => 3 latents
+# (1 cond + 2 future); all 16 actions at native rate. Injected by the launcher
+# (ROBOCASA_GR00T_ACTION_VIDEO_FREQ_RATIO=2 + enable_fps_modulation + encode [9] tails).
+#
+# Env: ROBOCASA_GR00T_ROOT (LeRobot v2.0 dataset dir), BASE_CHECKPOINT_PATH, WAN_VAE_PATH.
+# Launch with `bash vwam/train.sh vwam/configs/base_wam_robocasa.yaml` (the Video-WAM Base WAM (MoT); every Video-WAM arm uses this TOML).
+# Consumed by cosmos_framework.configs.toml_config.sft_config.load_experiment_from_toml.
+
+[job]
+task         = "vfm"
+experiment   = "action_expert_robocasa_gr00t_nano"
+project      = "cosmos3_action_expert"
+group        = "action_expert"
+name         = "action_expert_robocasa_gr00t_latent2_sharedsched_4gpu_b256_16k"
+wandb_mode   = "disabled"   # flip to "online" when W&B creds are set up on this cluster
+
+[model]
+precision = "bfloat16"
+max_num_tokens_after_packing = 74000
+
+[model.parallelism]
+data_parallel_shard_degree     = -1
+data_parallel_replicate_degree = 1
+
+[model.activation_checkpointing]
+mode           = "selective"
+save_ops_regex = ["fmha"]
+
+[model.compile]
+enabled         = true    # same as the inline gen recipe (compiled_region "language")
+compile_dynamic = true    # recompile per-shape for varying packed sequence lengths
+
+[model.tokenizer]
+vae_path = "${oc.env:WAN_VAE_PATH}"
+
+[optimizer]
+lr = 5.0e-05
+
+[scheduler]
+cycle_lengths = [16000]
+warm_up_steps = [500]
+# Backbone effective peak LR = lr x f_max = 5e-5 x 0.4 = 2e-5 — matches the inline
+# latent2 b256 reference run on purpose. The ActionDiT rides a 5x lr_multiplier
+# (experiment config) => effective peak 1e-4, same as the reference's fresh action heads.
+f_max = [0.4]
+
+[trainer]
+max_iter        = 16000
+logging_iter    = 50
+grad_accum_iter = 1
+
+[checkpoint]
+load_path = "${oc.env:BASE_CHECKPOINT_PATH}"
+save_iter = 4000

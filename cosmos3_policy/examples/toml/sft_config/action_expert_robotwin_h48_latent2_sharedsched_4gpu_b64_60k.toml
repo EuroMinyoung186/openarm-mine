@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 RLWRLD. All rights reserved.
+
+# action_expert_robotwin_h48_latent2_sharedsched_4gpu_b64_60k — the Video-WAM Base WAM (MoT) on
+# RoboTwin 2.0, 50 bimanual tasks (AgileX Aloha): the RoboDojo TOML
+# (action_expert_robodojo_h32_latent2_sharedsched_4gpu_b64_60k) with RoboTwin's data and a
+# 48-action chunk; every scalar below is that TOML's. Experiment: action_expert_robotwin_nano (a
+# deepcopy of action_expert_robodojo_nano). The action tokens share the vision schedule (the
+# launcher injects independent_action_schedule=False — [model] TOML forbids it).
+#
+# DATA CONTRACT: RoboTwin_lerobot_v30 (LeRobot v3.0, AV1), 2,500 episodes (50 tasks x 50
+# demo_clean) / 548,893 frames / 2,411 instruction strings, fps 15; split by episode, val_ratio
+# 0.01 -> 2,475 train episodes. Views observation.images.cam_high, .cam_left_wrist,
+# .cam_right_wrist, 320x240 each, in the RoboDojo t320 T stack: head 256x192 (0.8x, exact 4:3)
+# over two 128x128 wrists = 320x256, the tier-256 "3,4" bucket at scale 1.0. 14D absolute joint
+# action, LEFT arm first ([6] and [13] are the grippers, in [0, 1]), meanstd against
+# normalizer_stats/robotwin_lerobot_stats.json; the conditioning frame's 14D state is prepended
+# as one clean row (robotwin_lerobot_state_stats.json). Domain aloha_agilex (18).
+#
+# TEMPORAL LAYOUT: chunk 48 at 15 Hz = 3.2 s, video ratio 6 (every 6th frame, 0.4 s apart),
+# 48/6 + 1 = 9-frame clip => 3 latents (1 cond + 2 future): the RoboDojo clip shape, so the
+# vision token count matches; only the action rows grow (49 with the state prefix). Injected by
+# the launcher (ROBOTWIN_CHUNK_LENGTH, ROBOTWIN_ACTION_VIDEO_FREQ_RATIO + enable_fps_modulation +
+# encode [9] tails).
+#
+# Env: ROBOTWIN_ROOT (LeRobot v3.0 dataset dir), BASE_CHECKPOINT_PATH, WAN_VAE_PATH.
+# Launch with `bash vwam/train.sh vwam/configs/base_wam_robotwin.yaml`.
+# Consumed by cosmos_framework.configs.toml_config.sft_config.load_experiment_from_toml.
+
+[job]
+task         = "vfm"
+experiment   = "action_expert_robotwin_nano"
+project      = "cosmos3_action_expert"
+group        = "action_expert"
+name         = "action_expert_robotwin_h48_latent2_sharedsched_4gpu_b64_60k"
+wandb_mode   = "disabled"   # the launcher sets job.wandb_mode (VWAM_WANDB)
+
+[model]
+precision = "bfloat16"
+max_num_tokens_after_packing = 74000
+
+[model.parallelism]
+data_parallel_shard_degree     = -1
+data_parallel_replicate_degree = 1
+
+[model.activation_checkpointing]
+mode           = "selective"
+save_ops_regex = ["fmha"]
+
+[model.compile]
+enabled         = true
+compile_dynamic = true    # recompile per-shape for varying packed sequence lengths
+
+[model.tokenizer]
+vae_path = "${oc.env:WAN_VAE_PATH}"
+
+[optimizer]
+lr = 5.0e-05
+
+[scheduler]
+cycle_lengths = [60000]
+warm_up_steps = [500]
+f_max = [1.0]             # as the RoboDojo TOML
+
+[trainer]
+max_iter        = 60000
+logging_iter    = 50
+grad_accum_iter = 1
+
+[checkpoint]
+load_path = "${oc.env:BASE_CHECKPOINT_PATH}"
+save_iter = 15000

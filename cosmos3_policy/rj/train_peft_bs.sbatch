@@ -1,0 +1,37 @@
+#!/bin/bash
+#SBATCH --nodes=1
+#SBATCH --gpus=4
+#SBATCH --requeue
+#SBATCH --exclude=worker-node100,worker-node1000
+# rj14 12-15 (user: "자기껄로하는데 LoRA나 IP-Adapter 같은거나 RoboTTT같은걸로 해서 전부 말고 일부만 10k 학습시키는걸로 해보자"):
+# partial fine-tune of a sim-only 60k run on sim + ITS OWN 12-13 real rollouts (index oa_v5sq20s1213a{n,o}: 7412 sim +
+# 61 own rollouts with their own actions), 10k iterations, warm start from that run's 60k (net only, not the EMA).
+#   rj/train_peft_bs.sbatch <norender | oursie> <lora | dit>
+#   lora: LoRA r32 / alpha 32 on the gen-tower attention + the action DiT attention and MLP; everything else frozen; lr 1e-4
+#   dit : backbone frozen, the whole action DiT trains (model.config.action_expert.train_backbone=False); lr 5e-5
+# Rollouts get 50 % of the windows (OA_TASK_BALANCE uniform,roll=0.5). GBS 32 = 4 x 8, warm-up 200, checkpoint 5k / 10k.
+set -uo pipefail
+mkdir -p -- "${CODE_OUTPUT_DIR:-/tmp}"
+V=/rlwrld-unified-checkpoints/minyoung/vwam; cd $V/vwam_rj14
+VAR=${1:?norender|oursie}; M=${2:?lora|dit}
+case $VAR in norender) T=n ;; oursie) T=o ;; *) echo "bad variant $VAR"; exit 1 ;; esac
+RR=$V/rj_runs/cosmos3_action_expert/action_expert
+SRC=oa_v5sq20_${VAR}_rel_b32_60k; CK=$RR/$SRC/checkpoints/iter_000060000
+[ -d $CK/model ] || { echo "no checkpoint $CK"; exit 1; }
+export OA_INDEX=$V/openarm_index/oa_v5sq20s1213a$T.json
+[ -f ${OA_INDEX%.json}_hand.npz ] || { echo "no ${OA_INDEX%.json}_hand.npz (rj13 rj/idx_s1213_bs.sbatch)"; exit 1; }
+export RJ_VARIANT=$VAR BASE_CHECKPOINT_PATH=$CK OA_TASK_BALANCE="${OA_TASK_BALANCE:-uniform,roll=0.5}"
+export NPROC_PER_NODE=4 GBS=32 GRAD_ACCUM=1 MAX_ITER=10000 SAVE_ITER=5000
+export PYTORCH_ALLOC_CONF=${PYTORCH_ALLOC_CONF:-expandable_segments:True}
+export RUN_NAME=oa_s1213a${T}_${VAR}_${M}_b32_10k
+X="scheduler.warm_up_steps=[200] checkpoint.keys_to_skip_loading=[net_ema.,lora_]"
+case $M in
+  lora) X="$X model.config.lora_enabled=True model.config.lora_rank=32 model.config.lora_alpha=32 model.config.lora_target_modules=rj_gen_attn_dit optimizer.lr=1e-4" ;;
+  dit)  X="$X model.config.action_expert.train_backbone=False" ;;
+  *) echo "bad method $M"; exit 1 ;;
+esac
+export EXTRA_TAIL_OVERRIDES="$X"
+echo "peft $M $VAR from $SRC index=$OA_INDEX balance=$OA_TASK_BALANCE run=$RUN_NAME host=$(hostname) gpus=${CUDA_VISIBLE_DEVICES:-} part=${SLURM_JOB_PARTITION:-} $(date -Is)"
+if [ "$VAR" != norender ]; then $PWD/.venv/bin/python rj/check_openarm_render.py $OA_INDEX || exit 1; fi
+bash rj/train_openarm.sh
+[ -d $RR/$RUN_NAME/checkpoints/iter_000010000 ] && echo "PEFT_TRAINED $RUN_NAME $(date -Is)" || { echo "PEFT_TRAIN_FAILED $RUN_NAME"; exit 1; }

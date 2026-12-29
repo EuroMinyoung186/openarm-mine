@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 RLWRLD. All rights reserved.
+
+# Video-WAM 2026-11 release recipe on RoboDojo: the Base WAM (MoT) of base_wam_robodojo.yaml with six components,
+# global batch 64 x 60K.
+#
+#   bash vwam/train.sh vwam/configs/release_2026_11_robodojo.yaml
+#
+# What it changes on the reference (every other value is base_wam_robodojo.yaml's):
+# - Longer future video: the clip covers 64 control steps against the 32-action chunk, every 4th frame: 17 frames, 1
+#   conditioning + 4 future latents (video_chunk_length).
+# - Action visibility window: the ActionDiT reads only the first 3 latents of the clip, the conditioning latent and
+#   the two latents of its own action chunk; the later ones are still denoised and trained by the video loss
+#   (action_visible_latents).
+# - A 30-layer ActionDiT on the first 30 backbone layers (704.2M) instead of 36 on all 36 (action_layers).
+# - Independent action noise: the action draws its own noise level (logit-normal, shift 5) instead of the video's
+#   (action_schedule), and the action loss trains the ActionDiT only, not the backbone (detach_kv).
+# - Critical-phase and task-balanced sampling of the training stream: windows around each gripper's open / close
+#   transitions are drawn more often, and every task's episodes are repeated to equal expected windows
+#   (critical_phase_sampling, task_balance).
+# Served with the video-then-action sampler: 2 video steps, then 10 action steps on the last video step's K/V
+# (C3_VIDEO_THEN_ACTION=2:10 in the vwam/eval scripts; docs/vwam/eval.md). Every option: docs/vwam/recipes.md, "Options
+# on the RoboDojo arm".
+#
+# Every key fills its environment variable unless the caller already exported it. The recipe block spells out the
+# arm's own values and the options this recipe sets.
+
+recipe:
+  benchmark: robodojo          # examples/launch_vwam_robodojo.sh; paths.dataset is ROBODOJO_ROOT
+  arm: base_wam
+  init: scratch                # the ActionDiT starts from random weights
+  dropout: 0.0
+  action_schedule: independent # the action draws its own sigma
+  capture_sigma: none          # the expert reads the K/V of the video-training forward
+  capture_grad: 0
+  detach_kv: 1                 # the action loss trains the ActionDiT only; the backbone learns from the video loss
+  history: 0
+  fred_sd: 0
+  image_aug: color_jitter      # InternW0-Delta's colour jitter
+  hue_on_gpu: 1
+  jitter_on_gpu: 1             # the jitter runs on the GPU, per canvas tile
+  state_prefix: 1              # the conditioning frame's 14-D joint state as one clean action row
+  video_chunk_length: 64       # 17-frame clip: 1 conditioning + 4 future latents
+  action_visible_latents: 3    # the action reads the conditioning latent and the next two
+  action_layers: 30            # ActionDiT blocks 0..29 on backbone layers 0..29
+  critical_phase_sampling: 1   # gripper-transition windows drawn more often
+  task_balance: uniform        # equal expected windows per task
+
+run:
+  name: vwam_robodojo_release_2026_11_scratch_b64_60k
+  gbs: 64
+  nproc_per_node: 4            # H200 x4: 16 clips per rank; H100 x8: nproc_per_node 8, 8 per rank
+  grad_accum: 1
+  max_iter: 60000
+  save_iter: 15000
+  wandb: auto                  # online with WANDB_API_KEY or a ~/.netrc login, otherwise disabled
+
+paths:                         # empty: the environment variable, else the default
+  dataset:                     # ROBODOJO_ROOT: RoboDojo_lerobot_v30_video (meta/, data/, videos/); required
+  base_checkpoint:             # BASE_CHECKPOINT_PATH, default examples/checkpoints/Cosmos3-Nano
+  wan_vae:                     # WAN_VAE_PATH, default examples/checkpoints/wan22_vae/Wan2.2_VAE.pth
+  output_root:                 # OUTPUT_ROOT, default outputs/train

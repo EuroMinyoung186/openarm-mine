@@ -1,0 +1,45 @@
+
+
+[job]
+task         = "vfm"
+experiment   = "action_policy_openarm_rj_nano"
+project      = "cosmos3_policy"
+group        = "openarm"
+name         = "action_policy_openarm_rj"
+wandb_mode   = "disabled"
+
+[model]
+precision = "bfloat16"
+max_num_tokens_after_packing = 74000
+
+[model.parallelism]
+data_parallel_shard_degree     = -1
+data_parallel_replicate_degree = 1
+
+[model.activation_checkpointing]
+mode           = "selective"
+save_ops_regex = ["fmha"]
+
+[model.compile]
+enabled         = true
+compile_dynamic = true
+
+[model.tokenizer]
+vae_path = "${oc.env:WAN_VAE_PATH}"
+
+[optimizer]
+lr = 5.0e-05
+
+[scheduler]
+cycle_lengths = [60000]
+warm_up_steps = [500]
+f_max = [1.0]
+
+[trainer]
+max_iter        = 60000
+logging_iter    = 50
+grad_accum_iter = 1
+
+[checkpoint]
+load_path = "${oc.env:BASE_CHECKPOINT_PATH}"
+save_iter = 5000
