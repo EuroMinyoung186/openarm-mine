@@ -13,7 +13,8 @@ import os  # noqa: E402
 DAY = os.environ.get("ROLL_DAY", "20261213")
 B = f"/sjw_alinlab/home/minyoung/openarm_real_data/rollouts_{DAY}/openarm_rollouts_{DAY}/index"
 # 12-15 user: each input variant gets only the rollouts of its OWN sim-only policy ("rgb만은 rgb 학습에만, 우리꺼는 우리꺼에만") -> ROLL_SRC=rgb (oa_v5sq20_norender, 61) | ours (oa_v5sq20_oursie, 61); unset = all three (12-13 runs).
-_SRC = {"rgb": ("oa_v5sq20_norender",), "ours": ("oa_v5sq20_oursie",)}
+_SRC = {"rgb": ("oa_v5sq20_norender",), "ours": ("oa_v5sq20_oursie",),
+        "c3rgb": ("cosmos3_rgb_only_60k",), "c3cur": ("cosmos3_render_current_rgb_60k",)}   # 12-29 Cosmos 3 policy (Edge)
 import os  # noqa: E402
 ROLL = [f"{B}/oa_roll{DAY}_{m}.json" for m in _SRC.get(os.environ.get("ROLL_SRC", ""), ("oa_v5sq20_norender", "oa_v5sq20_oursie", "oa_v5sq20nk_oursie"))]
 kind, out = sys.argv[1], sys.argv[2]

@@ -37,6 +37,7 @@ ap.add_argument("--vae")
 ap.add_argument("--tokenizer")
 A = ap.parse_args()
 sys.argv = sys.argv[:1]   # the framework parses sys.argv too
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # this repo's cosmos_framework, not another installed copy
 os.environ["RJ_RETURN_ALL_VISION"] = "1"   # keep every generated clip, decoded only when a request asks for it
 
 from cosmos_framework.inference.common.init import init_script  # noqa: E402

@@ -25,6 +25,10 @@ PRESETS = {
 PRESETS["rj_gen_attn_dit_rgb"] = list(PRESETS["rj_gen_attn_dit"])
 
 
+# rj21 12-29: gen-tower attention LoRA + the WHOLE action DiT trainable (idm: full DiT, so that the render tokens can adapt too)
+PRESETS["rj_gen_attn_ditfull"] = list(PRESETS["rj_gen_attn"])
+
+
 def inject_rj_lora(net: nn.Module, rank: int, alpha: int, targets: str) -> nn.Module:
     if targets.strip().endswith("_rgb"):
         from cosmos_framework.model.generator.mot.rj_lora_mask import STATE as _rjs
@@ -44,7 +48,9 @@ def inject_rj_lora(net: nn.Module, rank: int, alpha: int, targets: str) -> nn.Mo
     assert sum(counts.values()) > 0, f"rj LoRA replaced nothing for {targets!r}"
     n_l = n_f = 0
     for name, prm in net.named_parameters():
-        if "lora_" in name:
+        if "lora_" in name or name.startswith("rj_da_head") or (
+            targets.strip().endswith("_ditfull") and name.startswith("action_dit.")
+        ):
             prm.requires_grad_(True)
             n_l += prm.numel()
         else:

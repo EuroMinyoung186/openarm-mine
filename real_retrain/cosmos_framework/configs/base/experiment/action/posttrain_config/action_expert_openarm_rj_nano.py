@@ -55,6 +55,13 @@ _c["model"]["config"]["action_expert"]["render_item_embed"] = _IE
 if _IE:  # train it, and do not look for it in the base checkpoint
     _c["optimizer"]["keys_to_select"] = [*_c["optimizer"]["keys_to_select"], "rj_render_item_embed"]
     _c["checkpoint"]["keys_to_skip_loading"] = [*_c["checkpoint"]["keys_to_skip_loading"], "rj_render_item_embed"]
+_DA = os.environ.get("RJ_DA", "")  # rj21 12-29: "" = no head | <lambda> (0 = probe only)
+if _DA:
+    _c["model"]["config"]["action_expert"]["da_layers"] = [int(x) for x in os.environ.get("RJ_DA_LAYERS", "8,14,20,26").split(",")]
+    _c["model"]["config"]["action_expert"]["da_lambda"] = float(_DA)
+    _c["optimizer"]["keys_to_select"] = [*_c["optimizer"]["keys_to_select"], "rj_da_head"]
+    _c["optimizer"]["lr_multipliers"] = {**(_c["optimizer"].get("lr_multipliers") or {}), "rj_da_head": 10.0}
+    _c["checkpoint"]["keys_to_skip_loading"] = [*_c["checkpoint"]["keys_to_skip_loading"], "rj_da_head"]
 _c["dataloader_train"]["dataset_name"] = "action_openarm"
 _c["dataloader_train"]["dataloader"]["datasets"] = {
     "openarm": dict(

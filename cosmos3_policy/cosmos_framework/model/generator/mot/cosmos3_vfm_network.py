@@ -1147,7 +1147,11 @@ class Cosmos3VFMNetwork(PreTrainedModel):
         # rj18 12-19: rgb-only LoRA (preset rj_gen_attn_dit_rgb / RJ_LORA_TOKENS=rgb) -- the mask rides in the pack
         # (a graph input of the compiled layers, copied by from_mode_splits) and gates the gen q/k/v/o LoRA delta.
         from cosmos_framework.model.generator.mot import rj_lora_mask as _rjm
-        if _rjm.STATE["rgb_only"]:
+        if _rjm.STATE["tokens"]:   # c3pr 12-29: LoRA on the action (+ rgb) tokens of the Cosmos 3 policy
+            input_pack["rj_lora_mask"], input_pack["rj_lora_mask_mlp"] = _rjm.token_masks(
+                packed_seq, input_pack, int(packed_sequence.shape[0]), sequence_shard_world_size, _rjm.STATE["tokens"]
+            )
+        elif _rjm.STATE["rgb_only"]:
             input_pack["rj_lora_mask"] = _rjm.gen_token_mask(
                 packed_seq, input_pack, int(packed_sequence.shape[0]), sequence_shard_world_size
             )

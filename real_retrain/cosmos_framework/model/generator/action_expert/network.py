@@ -75,6 +75,18 @@ class ActionExpertVFMNetwork(Cosmos3VFMNetwork):
             if getattr(action_expert_config, "render_item_embed", False)
             else None
         )
+        # rj21 12-29: domain discriminator on the render tokens the expert reads (rj_da.py)
+        self.rj_da_head = None
+        self._rj_da_labels = None
+        self._rj_da_ramp = 0.0
+        if getattr(action_expert_config, "da_layers", None):
+            from cosmos_framework.model.generator.action_expert.rj_da import RenderDomainHead
+
+            assert action_expert_config.block_action_rgb, "rj_da taps the render rows: block_action_rgb must be on"
+            self.rj_da_head = RenderDomainHead(
+                list(action_expert_config.da_layers),
+                action_expert_config.num_key_value_heads * action_expert_config.head_dim,
+            )
         # Query rotation for the WAM head (dit4dit + query_rope); every other coupling
         # leaves it None, so the attribute is always safe to read.
         self.dit4dit_rotary = None
@@ -189,6 +201,8 @@ class ActionExpertVFMNetwork(Cosmos3VFMNetwork):
             std = self.hidden_size**-0.5
             with torch.no_grad():
                 torch.nn.init.trunc_normal_(self.rj_render_item_embed, std=std, a=-3 * std, b=3 * std)
+        if self.rj_da_head is not None:
+            self.rj_da_head.init_weights()
         if self.fred is not None:
             # Meta-device build + to_empty() left the heads uninitialised (teacher := student).
             self.fred.reset_parameters()
@@ -252,7 +266,13 @@ class ActionExpertVFMNetwork(Cosmos3VFMNetwork):
             static_kv = self.__dict__.setdefault("_ae_static_kv", cuda_graphs.StaticKV())
             reader = next(b for b in blocks if b.reads_backbone)  # the und filter of cross_kv_source
 
+        da_taps = {}
+        da_layers = set(self.rj_da_head.layers) if self.rj_da_head is not None and self.training else set()
+        assert da_layers <= set(layers), (sorted(da_layers), layers)
+
         def on_layer(layer_idx: int, kv) -> None:
+            if layer_idx in da_layers:  # before the detach: gen V of the render rows only
+                da_taps[layer_idx] = kv[1].flatten(2)[0]
             if expert_config.detach_backbone_kv:
                 kv = tuple(t.detach() if t is not None else None for t in kv)
             while state["next"] < len(blocks) and layers[state["next"]] == layer_idx:
@@ -286,6 +306,10 @@ class ActionExpertVFMNetwork(Cosmos3VFMNetwork):
             # cos/sin and the expert batch it holds -- would survive every step, and a CUDA-graph output kept alive
             # stops the graph pool from being reused.
             capture.on_layer = None
+        if da_layers:
+            lam = float(expert_config.da_lambda) * float(self._rj_da_ramp)
+            output_dict["rj_da"] = self.rj_da_head(da_taps, capture.cu_seqlens_gen, self._rj_da_labels, lam)
+            da_taps.clear()
         x = state.pop("x")
         assert state["next"] == len(blocks), f"ran {state['next']} of {len(blocks)} expert blocks"
         return output_dict, action_dit.head(x, expert_batch.domain_ids)  # [N_act,action_dim]

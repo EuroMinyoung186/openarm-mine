@@ -4352,7 +4352,7 @@ class OmniMoTModel(ImaginaireModel):
             output_dict["loss_action_dit4dit"] = out_net["loss_action_dit4dit"]
         # [vendor patch P3] FRED self-distillation terms (action_expert/fred_selfdistill.py) ride the
         # same pass-through; without it the loss is dropped here and the SD heads never train.
-        for key in ("loss_fred_sd", "fred_sd_teacher_entropy"):
+        for key in ("loss_fred_sd", "fred_sd_teacher_entropy", "rj_da"):  # rj_da 12-30: was dropped here -> DA silently off
             if key in out_net:
                 output_dict[key] = out_net[key]
         # Frozen-backbone dit4dit skips the video forward, so preds_vision is a zero

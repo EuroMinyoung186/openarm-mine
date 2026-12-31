@@ -280,7 +280,7 @@ class OpenArmRenderDataset(Dataset):
                 _kv = [(k.strip(), float(w)) for k, w in (x.split("=") for x in _modes.split(","))]
                 assert all(k in ("idm", "render_gt", "rgb_gt", "video", "rgbdrop") for k, _ in _kv), _modes
                 _pick = _random.choices([k for k, _ in _kv], weights=[w for _, w in _kv])[0]
-                if _pick in ("render_gt", "rgb_gt", "rgbdrop") and not self._use_render:
+                if _pick in ("render_gt", "rgb_gt") and not self._use_render:
                     raise ValueError(f"RJ_ROLL_MODES {_pick} needs the render item (rgb + render run)")
                 sample["mode"] = "inverse_dynamics" if _pick == "idm" else "policy"
                 sample["rj_act_loss_off"] = torch.tensor(int(_pick == "video"), dtype=torch.long)
@@ -293,7 +293,10 @@ class OpenArmRenderDataset(Dataset):
                     _dw = [(k.strip(), float(w)) for k, w in
                            (x.split("=") for x in os.environ.get("RJ_RGBDROP", "a=1,b=1,c=1").split(","))]
                     _d = _random.choices([k for k, _ in _dw], weights=[w for _, w in _dw])[0]
-                    sample["rj_clean_items"] = (1,)
+                    if self._use_render:
+                        sample["rj_clean_items"] = (1,)
+                    else:   # c3pr 12-29: no render to give -> one of the two future rgb latents must be given (no plan of a failure is learned)
+                        assert _d in ("a", "b"), "rgbdrop without render: use RJ_RGBDROP=a=1,b=1"
                     if _d in ("a", "b"):
                         sample["rj_rgb_clean_latents"] = (1,) if _d == "a" else (2,)
         # rj18 12-19 (user: diagnostic "미래 rgb 를 GT 로 주면 action 이 얼마나 달라지나"): OA_EVAL_CLEAN=rgb|render|both

@@ -5248,6 +5248,11 @@ class OmniMoTModel(ImaginaireModel):
         lora_target_modules: str,
     ) -> torch.nn.Module:
         """Pre-FSDP LoRA injection — see :func:`inject_lora_pre_fsdp` for details."""
+        if str(lora_target_modules).startswith("c3_"):   # c3pr 12-29: per-token LoRA of the Cosmos 3 policy
+            from cosmos_framework.model.generator.mot.rj_c3_lora import inject_c3_lora
+
+            self.lora_alpha = lora_alpha
+            return inject_c3_lora(network, lora_rank, lora_alpha, str(lora_target_modules))
         from cosmos_framework.utils.generator.lora import inject_lora_pre_fsdp
 
         self.lora_alpha = lora_alpha

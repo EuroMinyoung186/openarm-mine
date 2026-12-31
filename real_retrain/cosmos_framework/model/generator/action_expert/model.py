@@ -190,6 +190,13 @@ class ActionExpertMoTModel(OmniMoTModel):
             weight = self.config.rectified_flow_training_config.action_loss_weight
             total_loss = total_loss + loss_d4d * weight
             losses_dict["flow_matching_loss_action_dit4dit"] = loss_d4d
+        da = out_net.get("rj_da")
+        # the head exists -> its loss must be here (12-30 smoke: denoise() dropped it and DA was silently off)
+        assert da is not None or self.net.rj_da_head is None or not torch.is_grad_enabled(), "rj_da loss missing"
+        if da is not None:
+            total_loss = total_loss + da["loss"] * self.net.action_expert_config.da_weight
+            losses_dict["rj_da_loss"] = da["loss"].detach()
+            self._rj_da_log(da)
         loss_sd = out_net.get("loss_fred_sd")
         if loss_sd is not None:
             # FRED self-distillation: gamma on the layer-mean SD loss (fred_selfdistill.py).
@@ -267,7 +274,29 @@ class ActionExpertMoTModel(OmniMoTModel):
             p.generate_all_vision_items = predict
         return True
 
+    def _rj_da_log(self, da: dict) -> None:
+        """Running discriminator accuracy over all ranks, printed every 100 micro-steps (0.5 = cannot tell)."""
+        import torch.distributed as dist
+
+        v = torch.stack([da["right"], da["n"], da["n_real"], da["loss"].detach() * da["n"].clamp(min=1)]).float()
+        acc = getattr(self, "_rj_da_acc", None)
+        self._rj_da_acc = v if acc is None else acc + v
+        self._rj_da_k = getattr(self, "_rj_da_k", 0) + 1
+        every = int(__import__("os").environ.get("RJ_DA_LOG", "100"))
+        if self._rj_da_k % every == 0:
+            t = self._rj_da_acc.clone()
+            if dist.is_initialized():
+                dist.all_reduce(t)
+            r, n, nr, _ = t.tolist()
+            log.info(f"[rj-da] step {self._rj_da_k} acc {r / max(n, 1):.3f} over {int(n)} labelled samples "
+                     f"({int(nr)} real) lambda {self.net.action_expert_config.da_lambda * self.net._rj_da_ramp:.4f}")
+            self._rj_da_acc = None
+
     def training_step(self, data_batch: dict, iteration: int):
+        if self.net.rj_da_head is not None:
+            self.net._rj_da_labels = data_batch.get("rj_domain")
+            total = max(1, int(__import__("os").environ.get("MAX_ITER", "1000")))
+            self.net._rj_da_ramp = min(1.0, iteration / (0.2 * total))
         self._in_training_step = True
         try:
             return super().training_step(data_batch, iteration)

@@ -113,6 +113,8 @@ class OpenArmRenderDataset(Dataset):
     # ---- release-2026-11 training-stream options (rj 11-26) -------------------------------------------------
     def _task_of(self, ep: dict) -> str:
         """Task = source + object: sim_<obj> (sim_left_<obj> for the mirrored left-hand set) or v3_<obj>."""
+        if ep.get("task"):   # rj19 12-27: balance group named in the index (gr1_all, realv_v3, realv_v4)
+            return str(ep["task"])
         parts = Path(self._roots[ep["root"]]["data"]).parts
         obj = parts[-2] if parts[-1] == "lerobot" else parts[-1]
         path = "/".join(parts)
@@ -182,6 +184,9 @@ class OpenArmRenderDataset(Dataset):
         state = np.stack(t.column("observation.state").to_pylist()).astype(np.float32)
         action = np.stack(t.column("action").to_pylist()).astype(np.float32)
         assert state.shape[1] == 28 and action.shape[1] == 28, (parquet, state.shape, action.shape)
+        pin = self._episodes[ep_i].get("pin")   # rj20 12-28: index "pin" {idx, val}: these joints hold the sim's rest value (GR1 neck, left arm, left hand)
+        if pin is not None:
+            state[:, pin["idx"]] = action[:, pin["idx"]] = np.asarray(pin["val"], dtype=np.float32)
         return state, action
 
     def _decode(self, path: Path, frame_indexes: list[int]) -> torch.Tensor:
@@ -257,6 +262,8 @@ class OpenArmRenderDataset(Dataset):
             # rj15 12-16: video-only rollouts keep mode "policy"; their action loss is zeroed (rj_actmask.py)
             "rj_act_loss_off": torch.tensor(int(bool(ep.get("act_loss_off", False))), dtype=torch.long),
             "domain_id": torch.tensor(self._domain_id, dtype=torch.long),
+            # rj21 12-29: 1 = real rollout, 0 = its sim twin, -1 = no label (rj_da.py)
+            "rj_domain": torch.tensor(int(ep.get("domain", -1)), dtype=torch.long),
             "viewpoint": "ego_view",  # 11-23: was "camera_ego_left" -> not a known viewpoint, template dropped (an24: ego_view)
             "idle_frames": torch.tensor(0, dtype=torch.long),
             "additional_view_description": _VIEW_DESCRIPTION,
@@ -276,7 +283,7 @@ class OpenArmRenderDataset(Dataset):
             _modes = os.environ.get("RJ_ROLL_MODES", "")
             if _modes:
                 _kv = [(k.strip(), float(w)) for k, w in (x.split("=") for x in _modes.split(","))]
-                assert all(k in ("idm", "render_gt", "rgb_gt", "video", "rgbdrop") for k, _ in _kv), _modes
+                assert all(k in ("idm", "render_gt", "rgb_gt", "video", "rgbdrop", "policy") for k, _ in _kv), _modes
                 _pick = _random.choices([k for k, _ in _kv], weights=[w for _, w in _kv])[0]
                 if _pick in ("render_gt", "rgb_gt", "rgbdrop") and not self._use_render:
                     raise ValueError(f"RJ_ROLL_MODES {_pick} needs the render item (rgb + render run)")

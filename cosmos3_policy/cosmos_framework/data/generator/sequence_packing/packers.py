@@ -341,7 +341,7 @@ def pack_input_sequence(
                         item_condition_frames = sequence_plan.condition_frame_indexes_vision
 
                     _rj_rl = getattr(sequence_plan, "rj_rgb_clean_latents", None)
-                    if _rj_rl and num_vis > 1 and item_idx == 0:
+                    if _rj_rl and item_idx == 0:   # c3pr 12-29: also without a render item
                         # rj18 12-19 (user "interpolation 이나 dropout"): these rgb future latents are given clean (GT)
                         _lt = input_vision_tokens.shape[2]
                         item_condition_frames = sorted(set(item_condition_frames) | {int(i) for i in _rj_rl if int(i) < _lt})

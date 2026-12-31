@@ -69,7 +69,7 @@ from cosmos_framework.model.generator.reasoner.qwen3_vl_moe.qwen3_vl_moe import 
     Qwen3VLMoeVisionModel,
 )
 from cosmos_framework.model.generator.utils.memory import KVToStore, MemoryState, MemoryValue
-from cosmos_framework.model.generator.mot.rj_lora_mask import gen_proj as _rj_gen_proj  # rj18 rgb-only LoRA
+from cosmos_framework.model.generator.mot.rj_lora_mask import gen_mlp as _rj_gen_mlp, gen_proj as _rj_gen_proj  # rj18 rgb-only LoRA
 from cosmos_framework.data.generator.sequence_packing.runtime import (
     SequencePack,
     from_all_seq,
@@ -1148,6 +1148,7 @@ def _impl_forward(
 def _run_mlp(
     mlp: torch.nn.Module,
     input: torch.Tensor,
+    pack: SequencePack | None = None,
 ) -> tuple[torch.Tensor, LBLMetadata | None]:
     """Run an MLP block and normalize the return shape across dense / MoE.
 
@@ -1158,6 +1159,10 @@ def _run_mlp(
     so the decoder layers and the reasoner-tower forward don't need to branch
     on the MLP type.
     """
+    if pack is not None:   # c3pr 12-29: LoRA on the action rows only
+        masked = _rj_gen_mlp(mlp, input, pack)
+        if masked is not None:
+            return masked, None
     if isinstance(mlp, Qwen3VLMoeTextSparseMoeBlock):
         (
             output_tensor,
@@ -1331,7 +1336,7 @@ class MoTDecoderLayer(nn.Module):
             ln_out_gen_unpadded = ln_out_gen[:gen_len]  # [N_gen_unpadded,hidden_size]
 
             # Run MLP (gen only)
-            mlp_out_gen_unpadded, lbl_metadata_gen = _run_mlp(self.mlp_moe_gen, ln_out_gen_unpadded)
+            mlp_out_gen_unpadded, lbl_metadata_gen = _run_mlp(self.mlp_moe_gen, ln_out_gen_unpadded, input)
             # mlp_out_gen_unpadded: [N_gen_unpadded,hidden_size]
 
             # PAD MLP OUTPUT (gen only)
@@ -1349,7 +1354,7 @@ class MoTDecoderLayer(nn.Module):
             ln_out_gen = self.post_attention_layernorm_moe_gen(residual_gen)  # [N_gen,hidden_size]
             gen_len = pack_attn_out["_num_full_tokens"]
             ln_out_gen_unpadded = ln_out_gen[:gen_len]  # [N_gen_unpadded,hidden_size]
-            mlp_out_gen_unpadded, lbl_metadata_gen = _run_mlp(self.mlp_moe_gen, ln_out_gen_unpadded)
+            mlp_out_gen_unpadded, lbl_metadata_gen = _run_mlp(self.mlp_moe_gen, ln_out_gen_unpadded, input)
             mlp_out_gen = torch.cat([mlp_out_gen_unpadded, ln_out_gen[gen_len:]], dim=0)  # [N_gen,hidden_size]
             if lbl_metadata_gen is not None:
                 lbl_metadata_dict["gen"] = lbl_metadata_gen
@@ -1370,7 +1375,7 @@ class MoTDecoderLayer(nn.Module):
 
             mlp_out_und_unpadded, lbl_metadata_und = _run_mlp(self.mlp, ln_out_und_unpadded)
             # mlp_out_und_unpadded: [N_und_unpadded,hidden_size]
-            mlp_out_gen_unpadded, lbl_metadata_gen = _run_mlp(self.mlp_moe_gen, ln_out_gen_unpadded)
+            mlp_out_gen_unpadded, lbl_metadata_gen = _run_mlp(self.mlp_moe_gen, ln_out_gen_unpadded, input)
             # mlp_out_gen_unpadded: [N_gen_unpadded,hidden_size]
 
             # PAD MLP OUTPUT ===============

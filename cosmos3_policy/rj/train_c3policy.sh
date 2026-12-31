@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 V=/rlwrld-unified-checkpoints/minyoung/vwam; source $V/env.sh; export PATH="$PWD/.venv/bin:$PATH"
 export C3P_MODE=${C3P_MODE:-renderonly} OA_INDEX=${OA_INDEX:-$V/openarm_index/oa_v5sq20.json} OA_CRITICAL_PHASE=${OA_CRITICAL_PHASE:-1} OA_TASK_BALANCE=${OA_TASK_BALANCE:-uniform}
 [[ -f $OA_INDEX && -f ${OA_INDEX%.json}_hand.npz ]] || { echo "no $OA_INDEX / _hand.npz"; exit 2; }
-export C3P_SIZE=${C3P_SIZE:-edge} BASE_CHECKPOINT_PATH=examples/checkpoints/Cosmos3-Edge WAN_VAE_PATH=examples/checkpoints/wan22_vae/Wan2.2_VAE.pth TCMALLOC=${TCMALLOC:-1}
+export C3P_SIZE=${C3P_SIZE:-edge} BASE_CHECKPOINT_PATH=${BASE_CHECKPOINT_PATH:-examples/checkpoints/Cosmos3-Edge} WAN_VAE_PATH=examples/checkpoints/wan22_vae/Wan2.2_VAE.pth TCMALLOC=${TCMALLOC:-1}
 [[ -n "${SLURM_JOB_ID:-}" ]] && export MASTER_PORT="${MASTER_PORT:-$(( 20000 + SLURM_JOB_ID % 30000 ))}"
 SMOKE=${SMOKE:-0}; [[ $SMOKE == 1 ]] && { NPROC_PER_NODE=1; GBS=${GBS:-2}; MAX_ITER=${MAX_ITER:-8}; SAVE_ITER=1000000; }
 export NPROC_PER_NODE=${NPROC_PER_NODE:-4}; GBS=${GBS:-32}; GRAD_ACCUM=${GRAD_ACCUM:-1}; MAX_ITER=${MAX_ITER:-60000}; SAVE_ITER=${SAVE_ITER:-5000}

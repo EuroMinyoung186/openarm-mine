@@ -135,6 +135,23 @@ hf download Eurong2/rldx2-openarm-real-retrain-1220 --include "rgb_render/rgbonl
 ```
 
 
+### Real rollouts + simulated twins (2026-12-31)
+
+Twelve runs: IDM 8:2 / rgb dropout / all-token LoRA, each with and without domain adaptation and with two kinds of simulated twin.
+The table is in https://huggingface.co/Eurong2/rldx2-openarm-real-retrain-1231. They need the 2026-12-31 version of `real_retrain/`
+(pull again): it adds the domain head (`cosmos_framework/model/generator/action_expert/rj_da.py`, read from the checkpoint's
+`config.yaml`, not used when serving) and the LoRA preset `rj_gen_attn_ditfull`. **None of the twelve has been run on the robot yet.**
+
+```
+cd real_retrain
+hf download Eurong2/rldx2-openarm-real-retrain-1231 --include "rgb_render/r2s1215_phys_idm82_da_b32_10k/*" "openarm_index/*" --local-dir ckpt
+# point the cluster paths of config.yaml at local copies, as in "Simulation-only and GR1 runs"
+.venv/bin/python rj/policy_server_openarm.py ckpt/rgb_render/r2s1215_phys_idm82_da_b32_10k 10000 <port>
+```
+
+The iteration is 10000 for the `idm82` runs and 1000 for the others.
+
+
 ## cosmos_policy/ (Cosmos Policy, Predict2.5-2B)
 
 Not an RLDX-2 tree: a snapshot of NVIDIA's `cosmos-predict2.5` with the OpenArm dataset, training script and policy server.
@@ -154,4 +171,6 @@ The server speaks the same `/act` protocol, so the same client can call it. Simu
 - Checkpoints: https://huggingface.co/Eurong2/cosmos3-policy-edge-openarm-rgb-only (the action reads the rgb) and
   https://huggingface.co/Eurong2/cosmos3-policy-edge-openarm-rgb-render (the action reads the rgb and the render).
 - Checked with simulated requests on a GPU. Not run on the robot yet.
+- 2026-12-31: fine-tunes on 18 own real rollouts (IDM and rgb dropout, rgb only and render + current rgb):
+  https://huggingface.co/Eurong2/cosmos3-policy-edge-openarm-real-retrain-1231. They need the 2026-12-31 version of this folder.
 - Setup, start command, captions and what was checked: [`cosmos3_policy/OPENARM.md`](cosmos3_policy/OPENARM.md).

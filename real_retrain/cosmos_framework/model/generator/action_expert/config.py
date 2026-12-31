@@ -217,6 +217,10 @@ class ActionExpertConfig:
     # items differ only by content (F3A gave the render its own id axis, render_l). The parameter name
     # (rj_render_item_embed) matches no default optimizer key: the experiment adds it to keys_to_select.
     render_item_embed: bool = False
+    # rj21 12-29: render-token domain discriminator (rj_da.py). None = off; layers = backbone layers it taps.
+    da_layers: list[int] | None = None
+    da_lambda: float = 0.0  # gradient reversal strength; 0 = probe on detached features
+    da_weight: float = 1.0  # weight of the discriminator loss in the total
     # ---- implemented-subset guard ------------------------------------------
     # Factors whose non-default branches are not implemented yet raise in
     # validate() instead of silently misbehaving.

@@ -60,6 +60,30 @@ GET /info -> model, options and training captions
 - **Send one item per request.** Each new number of items per request triggers another compile, which took 1-2.5 minutes.
 - **Options:** `--steps` (4), `--guidance` (3.0), `--weights ema|net` (`ema`), `--no-compile`, `--host` (127.0.0.1, this machine only).
 
+### Fine-tuned on real rollouts (2026-12-31)
+
+`Eurong2/cosmos3-policy-edge-openarm-real-retrain-1231` has four fine-tunes. Each starts from the simulation-only 60,000-step model
+with the same input and adds 18 real rollouts of that model (all failed attempts).
+
+| run folder | `--iter` | input |
+|---|---|---|
+| `c3edge_s1229_renderrgbcur_rgbdrop_b32_1k` | 1000 | rgb and render |
+| `c3edge_s1229_renderrgbcur_idm_b32_10k` | 10000 | rgb and render |
+| `c3edge_s1229_rgbonly_rgbdrop_b32_1k` | 1000 | rgb |
+| `c3edge_s1229_rgbonly_idm_b32_10k` | 10000 | rgb |
+
+```
+hf download Eurong2/cosmos3-policy-edge-openarm-real-retrain-1231 --local-dir ckpt/retrain \
+    --include "slurm/c3edge_s1229_renderrgbcur_idm_b32_10k/*" "openarm_index/*"
+PYTHONPATH=$PWD .venv/bin/python rj/policy_server_c3policy.py \
+    --run ckpt/retrain/slurm/c3edge_s1229_renderrgbcur_idm_b32_10k --iter 10000 --port 8100 \
+    --vae ckpt/wan22_vae/Wan2.2_VAE.pth --tokenizer ckpt/Cosmos3-Edge/text_tokenizer
+```
+
+The server was tested on a GPU with short test runs of these four kinds. The final weights have not been run on the robot, and
+`openarm_example/check_server.py` compares with the stored output of the 60,000-step models, so its numbers do not apply here.
+In that test the first predicted joint command was up to 0.62 rad away from the current right-arm joints: move there slowly.
+
 ## Check the installation
 
 ```
