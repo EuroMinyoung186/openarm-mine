@@ -112,6 +112,31 @@ OA_TARGET_AUX=1 OA_TARGET_MODE=corners .venv/bin/python rj/policy_server_openarm
 
 The client used on the cluster is `sim2real-dpp/dataset/sim2lerobot/collect/closed_loop_rldx2.py`.
 
+### 2027-01-01: pull again, joints that never moved in training
+
+In the simulation-only sets the neck, the left arm and the left hand stand still, so their training range is almost zero. The
+real robot holds them slightly elsewhere (the left hand about 0.1 rad off), and dividing by that range pushed the input to its
+clipping limit. The first predicted command then jumped away from the current right-arm pose. The servers now feed those joints
+at the pose that more than 90 % of the simulation frames have.
+
+- **Automatic.** It is on for runs trained on simulation only. It is off for runs that also saw real rollouts, teleoperation,
+  simulated twins of real rollouts or converted GR1 data. The start log and `GET /info` list the joints under `still_joints`.
+- `OA_STILL_JOINTS=live` gives the old behaviour, `OA_STILL_JOINTS=hold` always holds the still joints.
+- Only the model input changes. Keep sending the live 28-D state, and keep drawing the render from the live state.
+- Changed in `base/`, `target_aux/`, `target_aux_fix/`, `real_retrain/` and `cosmos3_policy/`, not in `cosmos_policy/`.
+
+Distance from the current right-arm pose to the first predicted command (median, rad), simulation-only 60k models, open loop:
+
+| model | real frames (36), before | after | held-out simulation frames (72), before | after |
+|---|---|---|---|---|
+| RLDX-2, rgb + render | 0.299 | **0.152** | 0.157 | 0.152 |
+| RLDX-2, rgb only | 0.455 | **0.168** | 0.167 | 0.165 |
+| Cosmos 3 policy (Edge), render + current rgb | 0.285 | **0.119** | 0.153 | 0.154 |
+| Cosmos 3 policy (Edge), rgb only | 0.488 | **0.196** | 0.156 | 0.154 |
+| Cosmos 3 policy (Edge), rgb + render | 0.281 | **0.135** | 0.148 | 0.141 |
+
+The joint error on the simulation frames stays close (up to 0.005 rad higher). Not run on the robot yet.
+
 
 ## real_retrain/ (real-rollout retrain runs, 12-15 ~ 12-20)
 

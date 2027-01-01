@@ -12,6 +12,7 @@ model.generate_samples_from_batch (the policy server's call, 256-bucket training
           -> {"actions": [[[28] x 32], ...]}   raw 28-D joint commands at 20 Hz (canonical order, sim2lerobot)
   GET  /info
     python rj/policy_server_openarm.py <run dir> <iter> <port> [num_steps=4] [guidance=3.0] [max_batch=16]
+  OA_STILL_JOINTS=auto|hold|live: joints that never moved in training are fed at their training value (rj/still_joints.py)
 """
 from cosmos_framework.inference.common.init import init_script  # noqa: I001
 
@@ -44,6 +45,9 @@ from cosmos_framework.scripts.action_policy_server_utils import (  # noqa: E402
 )
 from cosmos_framework.utils.lazy_config import instantiate  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import still_joints  # noqa: E402
+
 run_dir, it, port = Path(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
 STEPS = int(sys.argv[4]) if len(sys.argv) > 4 else 4
 GUID = float(sys.argv[5]) if len(sys.argv) > 5 else 3.0
@@ -71,8 +75,9 @@ dsc.split, dsc.cfg_dropout_rate, dsc.iterable_shuffle = "test", 0.0, False
 sft = instantiate(dsc)                      # ActionSFTDataset(OpenArmRenderDataset, ActionTransformPipeline, resolution)
 base, transform, resolution = sft._dataset, sft._transform, sft._resolution
 T_CLIP = base._chunk_length // base._ratio + 1
+STILL_MASK, STILL_VALUE, STILL_INFO = still_joints.plan(str(dsc.index_path), *base._state_q)
 print(f"[cl-server] {ckpt} shift={SHIFT} steps={STEPS} guidance={GUID} render={base._use_render} "
-      f"state_prefix={base._state_prefix} clip={T_CLIP} chunk={base._chunk_length}", flush=True)
+      f"state_prefix={base._state_prefix} clip={T_CLIP} chunk={base._chunk_length} still_joints={STILL_INFO}", flush=True)
 
 
 def _png(b64: str) -> np.ndarray:
@@ -106,8 +111,8 @@ def live_sample(req: dict) -> dict:
         sample["render_video"] = (r * 255.0).clamp(0, 255).to(torch.uint8).expand(T_CLIP, -1, -1, -1) \
             .permute(1, 0, 2, 3).contiguous()
     if base._state_prefix:
-        sample["history_action"] = oard.quantile_normalize(torch.tensor(req["state"], dtype=torch.float32)[None],
-                                                            *base._state_q)
+        state = still_joints.apply(torch.tensor(req["state"], dtype=torch.float32), STILL_MASK, STILL_VALUE)
+        sample["history_action"] = oard.quantile_normalize(state[None], *base._state_q)
     return sample
 
 
@@ -182,7 +187,7 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         self._send(200, {"run": run_dir.name, "iter": it, "num_steps": STEPS, "guidance": GUID, "shift": SHIFT,
                          "render": bool(base._use_render), "chunk": base._chunk_length, "ratio": int(base._ratio),
-                         "clip": T_CLIP})
+                         "clip": T_CLIP, "still_joints": STILL_INFO})
 
     def do_POST(self):
         try:

@@ -51,6 +51,8 @@ GET /info -> model, options and training captions
 - **State and action order:** neck 2, left arm 7, right arm 7, left hand 6, right hand 6 (absolute joint targets).
 - **The neck, the left arm and the left hand never moved in the training data.** The model always returns one fixed pose for
   them. Move the robot to that pose slowly before the first action, or keep those joints where they are in your client.
+  Since 2027-01-01 the server also feeds those joints to the model at their usual training pose (`--still-joints auto`), because a
+  small offset there made the first command jump. Keep sending the live state. Runs fine-tuned on real rollouts are not changed.
 - **rgb:** the full ego-left camera image. The server takes the centre 0.9-area crop itself.
 - **render:** the same grey robot render (512 x 320) that the RLDX-2 render runs take.
 - **caption:** training used three sentences. Another text is accepted, but the model has never seen it.
@@ -58,7 +60,8 @@ GET /info -> model, options and training captions
   - `Move the snack box to the container`
   - `Move the tennis ball to the container`
 - **Send one item per request.** Each new number of items per request triggers another compile, which took 1-2.5 minutes.
-- **Options:** `--steps` (4), `--guidance` (3.0), `--weights ema|net` (`ema`), `--no-compile`, `--host` (127.0.0.1, this machine only).
+- **Options:** `--steps` (4), `--guidance` (3.0), `--weights ema|net` (`ema`), `--no-compile`, `--host` (127.0.0.1, this machine only),
+  `--still-joints auto|hold|live` (`auto`).
 
 ### Fine-tuned on real rollouts (2026-12-31)
 

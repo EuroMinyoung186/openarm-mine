@@ -9,6 +9,7 @@ read from the run's config.yaml, nothing has to be set by hand.
     python rj/policy_server_c3policy.py --run <run dir> --port 8100
         [--iter 60000] [--weights ema|net] [--steps 4] [--guidance 3.0] [--no-compile] [--max-batch 16] [--host 127.0.0.1]
         [--index oa_v5sq20.json] [--vae Wan2.2_VAE.pth] [--tokenizer <Cosmos3-Edge text_tokenizer folder>]
+        [--still-joints auto|hold|live]   joints that never moved in training: see rj/still_joints.py
   <run dir> holds config.yaml and checkpoints/iter_<9 digits>/model. --index / --vae / --tokenizer replace the training
   cluster's paths in config.yaml; the index is also found by itself in <run dir>/../../openarm_index (Hugging Face layout).
 
@@ -35,6 +36,7 @@ ap.add_argument("--no-compile", action="store_true")
 ap.add_argument("--index")
 ap.add_argument("--vae")
 ap.add_argument("--tokenizer")
+ap.add_argument("--still-joints", choices=("auto", "hold", "live"), default=None, help="default: OA_STILL_JOINTS or auto")
 A = ap.parse_args()
 sys.argv = sys.argv[:1]   # the framework parses sys.argv too
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # this repo's cosmos_framework, not another installed copy
@@ -72,6 +74,9 @@ from cosmos_framework.scripts.action_policy_server_utils import (  # noqa: E402
     maybe_init_distributed,
 )
 from cosmos_framework.utils.lazy_config import instantiate  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import still_joints  # noqa: E402
 
 run_dir = Path(A.run).resolve()
 ckpt = run_dir / "checkpoints" / f"iter_{A.iter:09d}"
@@ -119,9 +124,10 @@ T_CLIP = base._chunk_length // base._ratio + 1
 CAPTIONS = sorted({e["caption"] for e in json.loads(index_path.read_text())["episodes"]})
 READS = ("rgb" if not base._use_render else "rgb and render" if not m_cfg.rj_block_action_rgb
          else "render and the current rgb frame" if m_cfg.rj_block_keep_rgb_current else "render")
+STILL_MASK, STILL_VALUE, STILL_INFO = still_joints.plan(index_path, *base._state_q, A.still_joints)
 INFO = {"run": run_dir.name, "iter": A.iter, "weights": A.weights, "num_steps": A.steps, "guidance": A.guidance,
         "shift": SHIFT, "render": bool(base._use_render), "action_reads": READS, "chunk": base._chunk_length,
-        "ratio": int(base._ratio), "clip": T_CLIP, "compile": not A.no_compile, "captions": CAPTIONS}
+        "ratio": int(base._ratio), "clip": T_CLIP, "compile": not A.no_compile, "still_joints": STILL_INFO, "captions": CAPTIONS}
 print(f"[c3policy-server] {INFO}", flush=True)
 
 
@@ -169,6 +175,7 @@ def live_sample(req: dict) -> dict:
         sample["render_video"] = (r * 255.0).clamp(0, 255).to(torch.uint8).expand(T_CLIP, -1, -1, -1) \
             .permute(1, 0, 2, 3).contiguous()
     if base._state_prefix:
+        state = still_joints.apply(state, STILL_MASK, STILL_VALUE)
         sample["history_action"] = oard.quantile_normalize(state[None], *base._state_q)
     return sample
 
